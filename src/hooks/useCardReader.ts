@@ -10,6 +10,14 @@ interface ReadProgress {
   total: number;
 }
 
+function asciiToHex(ascii: string): string {
+  let hex = '';
+  for (let i = 0; i < 16; i++) {
+    hex += i < ascii.length ? ascii.charCodeAt(i).toString(16).padStart(2, '0') : '00';
+  }
+  return hex;
+}
+
 export function useCardReader() {
   const [readerConnected, setReaderConnected] = useState(false);
   const [readerName, setReaderName] = useState<string | null>(null);
@@ -18,7 +26,12 @@ export function useCardReader() {
   const [blocks, setBlocks] = useState<Map<number, BlockData>>(new Map());
   const [readingProgress, setReadingProgress] = useState<ReadProgress | null>(null);
   const [wsConnected, setWsConnected] = useState(false);
+  const [pendingChanges, setPendingChanges] = useState<Map<number, string>>(new Map());
+  const [writing, setWriting] = useState(false);
+  const [writeProgress, setWriteProgress] = useState<{ done: number; total: number } | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
+  const writeQueueRef = useRef<Array<{ block: number; data: string }>>([]);
+  const writeTotalRef = useRef(0);
 
   const connect = useCallback(() => {
     const ws = new WebSocket('ws://localhost:3001');
@@ -79,14 +92,36 @@ export function useCardReader() {
           break;
         case 'write-result':
           if (msg.success) {
+            // Remove from pending changes
+            setPendingChanges((prev) => {
+              const next = new Map(prev);
+              next.delete(msg.block);
+              return next;
+            });
             // Re-read the block to update display
             ws.send(JSON.stringify({ action: 'read-block', block: msg.block }));
           }
+          // Process next item in write queue
+          processWriteQueue();
           break;
       }
     };
 
     wsRef.current = ws;
+  }, []);
+
+  const processWriteQueue = useCallback(() => {
+    const remaining = writeQueueRef.current.length;
+    const done = writeTotalRef.current - remaining;
+    setWriteProgress({ done, total: writeTotalRef.current });
+
+    const next = writeQueueRef.current.shift();
+    if (next) {
+      wsRef.current?.send(JSON.stringify({ action: 'write-block', block: next.block, data: next.data }));
+    } else {
+      setWriting(false);
+      setWriteProgress(null);
+    }
   }, []);
 
   useEffect(() => {
@@ -117,6 +152,42 @@ export function useCardReader() {
     [send],
   );
 
+  const setPendingChange = useCallback((block: number, ascii: string) => {
+    setPendingChanges((prev) => {
+      const next = new Map(prev);
+      if (ascii === '') {
+        next.delete(block);
+      } else {
+        next.set(block, ascii);
+      }
+      return next;
+    });
+  }, []);
+
+  const clearChanges = useCallback(() => {
+    setPendingChanges(new Map());
+  }, []);
+
+  const writeAllChanges = useCallback(() => {
+    if (pendingChanges.size === 0) return;
+
+    const queue: Array<{ block: number; data: string }> = [];
+    for (const [block, ascii] of pendingChanges) {
+      queue.push({ block, data: asciiToHex(ascii) });
+    }
+
+    writeQueueRef.current = queue;
+    writeTotalRef.current = queue.length;
+    setWriting(true);
+    setWriteProgress({ done: 0, total: queue.length });
+
+    // Kick off first write
+    const first = writeQueueRef.current.shift();
+    if (first) {
+      send({ action: 'write-block', block: first.block, data: first.data });
+    }
+  }, [pendingChanges, send]);
+
   return {
     wsConnected,
     readerConnected,
@@ -128,5 +199,11 @@ export function useCardReader() {
     readAll,
     readBlock,
     writeBlock,
+    pendingChanges,
+    setPendingChange,
+    clearChanges,
+    writeAllChanges,
+    writing,
+    writeProgress,
   };
 }

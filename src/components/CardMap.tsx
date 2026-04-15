@@ -16,9 +16,12 @@ function blocksInSector(sector: number): number {
 
 interface CardMapProps {
   blocks: Map<number, BlockData>;
+  pendingChanges: Map<number, string>;
+  onStageChange: (block: number, value: string) => void;
+  onClearChange: (block: number) => void;
 }
 
-export default function CardMap({ blocks }: CardMapProps) {
+export default function CardMap({ blocks, pendingChanges, onStageChange, onClearChange }: CardMapProps) {
   const [selectedBlock, setSelectedBlock] = useState<number | null>(null);
 
   const sectors = Array.from({ length: TOTAL_SECTORS }, (_, i) => i);
@@ -48,6 +51,7 @@ export default function CardMap({ blocks }: CardMapProps) {
                     key={block}
                     block={block}
                     data={blocks.get(block)}
+                    hasPendingChange={pendingChanges.has(block)}
                     onClick={() => setSelectedBlock(block)}
                   />
                 );
@@ -76,6 +80,7 @@ export default function CardMap({ blocks }: CardMapProps) {
                     key={block}
                     block={block}
                     data={blocks.get(block)}
+                    hasPendingChange={pendingChanges.has(block)}
                     onClick={() => setSelectedBlock(block)}
                   />
                 );
@@ -93,6 +98,7 @@ export default function CardMap({ blocks }: CardMapProps) {
         <span className="flex items-center gap-1"><span className="w-3 h-3 bg-amber-900/60 border border-amber-400/50 rounded-sm inline-block" /> Trailer</span>
         <span className="flex items-center gap-1"><span className="w-3 h-3 bg-blue-900/60 border border-blue-400/50 rounded-sm inline-block" /> Manufacturer</span>
         <span className="flex items-center gap-1"><span className="w-3 h-3 bg-red-900/60 border border-red-500/50 rounded-sm inline-block" /> Error</span>
+        <span className="flex items-center gap-1"><span className="w-3 h-3 bg-pink-900/60 border border-pink-400/50 rounded-sm inline-block" /> Pending Write</span>
       </div>
 
       {/* Tooltip */}
@@ -101,6 +107,9 @@ export default function CardMap({ blocks }: CardMapProps) {
           block={selectedBlock}
           data={selectedData?.data ?? null}
           error={selectedData?.error}
+          pendingValue={pendingChanges.get(selectedBlock)}
+          onStageChange={(value) => onStageChange(selectedBlock, value)}
+          onClearChange={() => onClearChange(selectedBlock)}
           onClose={() => setSelectedBlock(null)}
         />
       )}

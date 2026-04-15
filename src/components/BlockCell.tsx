@@ -19,10 +19,11 @@ function hasNonZeroData(hex: string): boolean {
 interface BlockCellProps {
   block: number;
   data: BlockData | undefined;
+  hasPendingChange: boolean;
   onClick: () => void;
 }
 
-export default function BlockCell({ block, data, onClick }: BlockCellProps) {
+export default function BlockCell({ block, data, hasPendingChange, onClick }: BlockCellProps) {
   const trailer = isTrailerBlock(block);
   const manufacturer = block === 0;
 
@@ -30,7 +31,11 @@ export default function BlockCell({ block, data, onClick }: BlockCellProps) {
   let border = 'border-gray-700';
   let icon = '';
 
-  if (data) {
+  if (hasPendingChange) {
+    bg = 'bg-pink-900/60';
+    border = 'border-pink-400/50';
+    icon = '✎';
+  } else if (data) {
     if (data.error) {
       bg = 'bg-red-900/60';
       border = 'border-red-500/50';

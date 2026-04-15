@@ -22,7 +22,6 @@ function hexToAscii(hex: string): string {
 
 function formatHex(hex: string): string {
   const bytes = hex.match(/.{2}/g) || [];
-  // Group in 4s with double space between groups
   const groups: string[] = [];
   for (let i = 0; i < bytes.length; i += 4) {
     groups.push(bytes.slice(i, i + 4).join(' '));
@@ -30,20 +29,39 @@ function formatHex(hex: string): string {
   return groups.join('  ');
 }
 
+type Tab = 'hex' | 'ascii' | 'change';
+
 interface BlockTooltipProps {
   block: number;
   data: string | null;
   error?: string;
+  pendingValue: string | undefined;
+  onStageChange: (value: string) => void;
+  onClearChange: () => void;
   onClose: () => void;
 }
 
-export default function BlockTooltip({ block, data, error, onClose }: BlockTooltipProps) {
-  const [tab, setTab] = useState<'hex' | 'ascii'>('hex');
+export default function BlockTooltip({ block, data, error, pendingValue, onStageChange, onClearChange, onClose }: BlockTooltipProps) {
+  const [tab, setTab] = useState<Tab>('hex');
+  const [inputValue, setInputValue] = useState(pendingValue || '');
   const sector = sectorForBlock(block);
   const trailer = isTrailerBlock(block);
   const manufacturer = block === 0;
+  const canWrite = !trailer && !manufacturer;
 
   const blockType = manufacturer ? 'Manufacturer' : trailer ? 'Trailer (Keys + Access Bits)' : 'Data';
+
+  const handleStage = () => {
+    if (inputValue.trim()) {
+      onStageChange(inputValue);
+    }
+    onClose();
+  };
+
+  const handleClear = () => {
+    onClearChange();
+    setInputValue('');
+  };
 
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50" onClick={onClose}>
@@ -79,7 +97,7 @@ export default function BlockTooltip({ block, data, error, onClose }: BlockToolt
           <div className="bg-red-900/30 border border-red-500/30 rounded p-3 text-red-300 text-sm font-mono">
             {error}
           </div>
-        ) : data ? (
+        ) : (
           <>
             {/* Tabs */}
             <div className="flex gap-1 mb-3">
@@ -99,24 +117,74 @@ export default function BlockTooltip({ block, data, error, onClose }: BlockToolt
               >
                 ASCII
               </button>
-            </div>
-
-            {/* Content */}
-            <div className="bg-black/50 border border-gray-700 rounded p-3 font-mono text-sm">
-              {tab === 'hex' ? (
-                <span className="text-teal-300 tracking-wider">{formatHex(data)}</span>
-              ) : (
-                <span className="text-green-300 tracking-widest text-base">{hexToAscii(data)}</span>
+              {canWrite && (
+                <button
+                  onClick={() => setTab('change')}
+                  className={`px-3 py-1 rounded text-sm font-mono cursor-pointer ${
+                    tab === 'change' ? 'bg-pink-700 text-white' : 'bg-gray-700 text-gray-400 hover:text-white'
+                  }`}
+                >
+                  CHANGE
+                </button>
               )}
             </div>
 
-            {/* Raw hex (always visible in small text) */}
-            {tab === 'ascii' && (
-              <p className="text-xs text-gray-500 font-mono mt-2 break-all">{data}</p>
+            {/* Content */}
+            {tab === 'hex' && data && (
+              <div className="bg-black/50 border border-gray-700 rounded p-3 font-mono text-sm">
+                <span className="text-teal-300 tracking-wider">{formatHex(data)}</span>
+              </div>
+            )}
+
+            {tab === 'ascii' && data && (
+              <>
+                <div className="bg-black/50 border border-gray-700 rounded p-3 font-mono text-sm">
+                  <span className="text-green-300 tracking-widest text-base">{hexToAscii(data)}</span>
+                </div>
+                <p className="text-xs text-gray-500 font-mono mt-2 break-all">{data}</p>
+              </>
+            )}
+
+            {tab === 'change' && canWrite && (
+              <div className="flex flex-col gap-3">
+                <div className="bg-black/50 border border-pink-700/40 rounded p-3">
+                  <input
+                    type="text"
+                    maxLength={16}
+                    value={inputValue}
+                    onChange={(e) => setInputValue(e.target.value)}
+                    placeholder="Enter up to 16 chars"
+                    className="w-full bg-transparent text-pink-300 font-mono text-base tracking-wider outline-none placeholder-gray-600"
+                    autoFocus
+                  />
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-xs text-gray-500 font-mono">{inputValue.length}/16</span>
+                  <div className="flex gap-2">
+                    {pendingValue && (
+                      <button
+                        onClick={handleClear}
+                        className="px-3 py-1 rounded text-sm font-mono bg-gray-700 text-gray-300 hover:text-white cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    )}
+                    <button
+                      onClick={handleStage}
+                      disabled={!inputValue.trim()}
+                      className="px-3 py-1 rounded text-sm font-mono bg-pink-700 text-white hover:bg-pink-600 disabled:bg-gray-700 disabled:text-gray-500 cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      Stage Change
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {!data && tab !== 'change' && (
+              <p className="text-gray-500 text-sm">No data read for this block.</p>
             )}
           </>
-        ) : (
-          <p className="text-gray-500 text-sm">No data read for this block.</p>
         )}
       </div>
     </div>

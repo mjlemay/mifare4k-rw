@@ -11,9 +11,16 @@ export default function App() {
     blocks,
     readingProgress,
     readAll,
+    pendingChanges,
+    setPendingChange,
+    writeAllChanges,
+    writing,
+    writeProgress,
   } = useCardReader();
 
   const reading = readingProgress !== null;
+  const busy = reading || writing;
+  const changeCount = pendingChanges.size;
 
   return (
     <div className="min-h-screen bg-gray-950 text-gray-100 p-6 font-mono">
@@ -52,10 +59,18 @@ export default function App() {
         <div className="flex items-center gap-4 mb-6">
           <button
             onClick={readAll}
-            disabled={!cardPresent || reading}
+            disabled={!cardPresent || busy}
             className="px-4 py-2 bg-teal-700 hover:bg-teal-600 disabled:bg-gray-700 disabled:text-gray-500 text-white rounded text-sm tracking-wider transition-colors cursor-pointer disabled:cursor-not-allowed"
           >
             {reading ? 'READING...' : 'READ ALL'}
+          </button>
+
+          <button
+            onClick={writeAllChanges}
+            disabled={changeCount === 0 || !cardPresent || busy}
+            className="px-4 py-2 bg-pink-700 hover:bg-pink-600 disabled:bg-gray-700 disabled:text-gray-500 text-white rounded text-sm tracking-wider transition-colors cursor-pointer disabled:cursor-not-allowed"
+          >
+            {writing ? 'WRITING...' : `WRITE ALL CHANGES${changeCount > 0 ? ` (${changeCount})` : ''}`}
           </button>
 
           {reading && readingProgress && (
@@ -70,7 +85,19 @@ export default function App() {
             </div>
           )}
 
-          {blocks.size > 0 && !reading && (
+          {writing && writeProgress && (
+            <div className="flex items-center gap-3 text-sm text-gray-400">
+              <div className="w-48 h-2 bg-gray-800 rounded overflow-hidden">
+                <div
+                  className="h-full bg-pink-500 transition-all duration-200"
+                  style={{ width: `${(writeProgress.done / writeProgress.total) * 100}%` }}
+                />
+              </div>
+              <span>Block {writeProgress.done}/{writeProgress.total}</span>
+            </div>
+          )}
+
+          {blocks.size > 0 && !busy && (
             <span className="text-xs text-gray-500">
               {blocks.size} blocks read
             </span>
@@ -78,7 +105,12 @@ export default function App() {
         </div>
 
         {/* Card map */}
-        <CardMap blocks={blocks} />
+        <CardMap
+          blocks={blocks}
+          pendingChanges={pendingChanges}
+          onStageChange={setPendingChange}
+          onClearChange={(block) => setPendingChange(block, '')}
+        />
       </div>
     </div>
   );
